@@ -58,6 +58,7 @@ jobs:
   # The latest release as a buyer installs it, driven through its MCP server: the shipped
   # binary starts, scans real samples, searches and analyzes them.
   installed:
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -82,24 +83,25 @@ jobs:
               curl -fsSLo "$RUNNER_TEMP/samplibro.deb" "$DOWNLOAD/samplibro-linux.deb"
               sudo apt-get update -q
               sudo apt-get install -yq "$RUNNER_TEMP/samplibro.deb"
-              echo "binary=$(command -v samplibro)" >> "$GITHUB_OUTPUT"
+              exe=$(dpkg -L samplibro | grep '^/usr/bin/' | head -n 1)
               ;;
             macOS)
               curl -fsSLo "$RUNNER_TEMP/samplibro.dmg" "$DOWNLOAD/samplibro-macos.dmg"
               hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/samplibro.dmg"
               cp -R "$RUNNER_TEMP"/dmg/*.app /Applications/
               hdiutil detach "$RUNNER_TEMP/dmg"
-              echo "binary=$(ls /Applications/samplibro.app/Contents/MacOS/samplibro)" >> "$GITHUB_OUTPUT"
+              exe=$(ls /Applications/samplibro.app/Contents/MacOS/* | head -n 1)
               ;;
             Windows)
               curl -fsSLo "$RUNNER_TEMP/samplibro-setup.exe" "$DOWNLOAD/samplibro-windows-setup.exe"
-              # NSIS installs silently with /S, for the current user unless told otherwise.
-              "$RUNNER_TEMP/samplibro-setup.exe" /S
-              exe=$(find "$LOCALAPPDATA/samplibro" "$PROGRAMFILES/samplibro" -maxdepth 1 -iname 'samplibro.exe' 2>/dev/null | head -n 1)
-              test -n "$exe" || { echo "::error::samplibro.exe not found after installing"; exit 1; }
-              echo "binary=$exe" >> "$GITHUB_OUTPUT"
+              # NSIS installs silently with /S, for the current user unless told otherwise. Git
+              # Bash would turn /S into a path, and the installer would wait for clicks.
+              MSYS2_ARG_CONV_EXCL='*' "$RUNNER_TEMP/samplibro-setup.exe" /S
+              exe=$(find "$LOCALAPPDATA/samplibro" "$PROGRAMFILES/samplibro" -maxdepth 1 -iname '*.exe' ! -iname 'uninstall*' 2>/dev/null | head -n 1)
               ;;
           esac
+          test -n "$exe" && test -f "$exe" || { echo "::error::The installed binary was not found"; exit 1; }
+          echo "binary=$exe" >> "$GITHUB_OUTPUT"
       - name: The installed app scans, searches and analyzes
         shell: bash
         run: python3 tools/installed_smoke.py "${{ steps.install.outputs.binary }}" app/tests/samples/sonic-pi
