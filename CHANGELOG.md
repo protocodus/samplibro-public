@@ -2,12 +2,16 @@
 
 ## 0.3.0 (2026-12-14)
 
-- Space only picks listed sounds; restored tabs check their reference
-- Rework the sound detail panel, remove Kit, keyboard picking, basket and duplicates in Collections
+- Reworked sound details: name, waveform and playback at the top, then the actions, then one card per value
+- Save edited as…: keep an edited sound as a new file
+- Pick sounds from the keyboard: Space picks, Shift+↑↓ picks on the way, Enter keeps only the selected one; P plays
+- Basket and Duplicates now sit under Collections in the sidebar, and each duplicate shows its whole folder
+- Search: a leading minus leaves a word out (kick -wet), and "choeur" finds "Chœur"
+- Search tabs are kept between runs
 - Smoother scrolling and resizing in the grid and list
-- Search: "choeur" finds "Chœur", and a leading minus excludes
-- E2E: every audio format, drag out, search as people type; installed app opens its window
-- One Premium license: drop editions' tiers and prices from the source
+- The list shows the pack's cover art first; the sound map shows the range the sounds span
+- Kit is removed, with its step sequencer and its SFZ and Drum Rack export
+- Fixes: Space no longer picks sounds hidden by a filter, and restored "Like …" tabs find their sound after a rescan
 
 ## 0.2.0 (2026-12-14)
 
