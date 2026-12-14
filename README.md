@@ -11,7 +11,7 @@ The latest version, for every edition:
 | System | Download |
 | --- | --- |
 | macOS 13.4 or newer, Apple Silicon | [samplibro-macos.dmg](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-macos.dmg) |
-| Windows 10 or 11 | [samplibro-windows-setup.exe](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-windows-setup.exe) |
+| Windows 10 or 11 | [samplibro-windows-setup.exe](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-windows-setup.exe), [.msi](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-windows.msi), or [portable zip](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-windows-portable.zip) (runs without installing, doesn't update itself) |
 | Linux | [AppImage](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-linux.AppImage), [.deb](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-linux.deb) or [.rpm](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-linux.rpm) |
 
 Every release is listed under [Releases](https://github.com/protocodus/samplibro-public/releases),
