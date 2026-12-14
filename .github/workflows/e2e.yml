@@ -97,7 +97,8 @@ jobs:
               # NSIS installs silently with /S, for the current user unless told otherwise. Git
               # Bash would turn /S into a path, and the installer would wait for clicks.
               MSYS2_ARG_CONV_EXCL='*' "$RUNNER_TEMP/samplibro-setup.exe" /S
-              exe=$(find "$LOCALAPPDATA/samplibro" "$PROGRAMFILES/samplibro" -maxdepth 1 -iname '*.exe' ! -iname 'uninstall*' 2>/dev/null | head -n 1)
+              # Per user by default, or for everyone; a folder that isn't there is not an error.
+              exe=$(find "$LOCALAPPDATA/samplibro" "$PROGRAMFILES/samplibro" -maxdepth 1 -iname '*.exe' ! -iname 'uninstall*' 2>/dev/null | head -n 1 || true)
               ;;
           esac
           test -n "$exe" && test -f "$exe" || { echo "::error::The installed binary was not found"; exit 1; }
