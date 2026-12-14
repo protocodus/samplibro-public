@@ -1,10 +1,11 @@
 name: End to end
 
-# Every night, the app's end-to-end tests on macOS, Windows and Linux, on the newest source
-# from the private protocodus/samplibro: the CLI scanning and searching a library, and the
-# app's UI scanning a sample pack, searching it and playing every sound. They run here
-# because Actions minutes are free in a public repository, and macOS's cost 10x in a
-# private one.
+# Every night on macOS, Windows and Linux: the end-to-end tests of the newest source from the
+# private protocodus/samplibro (the CLI on a library, the folder watcher on the platform's
+# file events, and the app's UI on a real library: scanning, search, playback, marks,
+# collections, edits, kits, exports, licenses and updates), and the latest release installed
+# and driven through its MCP server. They run here because Actions minutes are free in a
+# public repository, and macOS's cost 10x in a private one.
 #
 # Logs here are public: the tests print test names and failures, not source. Nothing is
 # uploaded as an artifact, since screenshots of a failure would be public too.
@@ -46,8 +47,78 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Command line scans and searches a library
         run: cargo test --locked -p samplibro-cli
-      - name: App scans, searches and plays a sample pack
+      - name: Folder watcher sees file changes
+        run: cargo test --locked -p samplibro-app -- "watch::"
+      - name: App on a real library
         working-directory: app
         run: |
           npx playwright install --with-deps --only-shell chromium
           npm run test:e2e -- --trace off
+
+  # The latest release as a buyer installs it, driven through its MCP server: the shipped
+  # binary starts, scans real samples, searches and analyzes them.
+  installed:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      DOWNLOAD: https://github.com/${{ github.repository }}/releases/latest/download
+    steps:
+      # For the test script and the samples.
+      - uses: actions/checkout@v4
+        with:
+          repository: protocodus/samplibro
+          ref: ${{ inputs.ref || 'main' }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Install the latest release
+        id: install
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)
+              curl -fsSLo "$RUNNER_TEMP/samplibro.deb" "$DOWNLOAD/samplibro-linux.deb"
+              sudo apt-get update -q
+              sudo apt-get install -yq "$RUNNER_TEMP/samplibro.deb"
+              echo "binary=$(command -v samplibro)" >> "$GITHUB_OUTPUT"
+              ;;
+            macOS)
+              curl -fsSLo "$RUNNER_TEMP/samplibro.dmg" "$DOWNLOAD/samplibro-macos.dmg"
+              hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/samplibro.dmg"
+              cp -R "$RUNNER_TEMP"/dmg/*.app /Applications/
+              hdiutil detach "$RUNNER_TEMP/dmg"
+              echo "binary=$(ls /Applications/samplibro.app/Contents/MacOS/samplibro)" >> "$GITHUB_OUTPUT"
+              ;;
+            Windows)
+              curl -fsSLo "$RUNNER_TEMP/samplibro-setup.exe" "$DOWNLOAD/samplibro-windows-setup.exe"
+              # NSIS installs silently with /S, for the current user unless told otherwise.
+              "$RUNNER_TEMP/samplibro-setup.exe" /S
+              exe=$(find "$LOCALAPPDATA/samplibro" "$PROGRAMFILES/samplibro" -maxdepth 1 -iname 'samplibro.exe' 2>/dev/null | head -n 1)
+              test -n "$exe" || { echo "::error::samplibro.exe not found after installing"; exit 1; }
+              echo "binary=$exe" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+      - name: The installed app scans, searches and analyzes
+        shell: bash
+        run: python3 tools/installed_smoke.py "${{ steps.install.outputs.binary }}" app/tests/samples/sonic-pi
+      # What installed copies poll for updates: every package it names is there, and signed
+      # with the key the app trusts. Releases published by hand have no manifest.
+      - name: The update manifest is complete and signed
+        if: runner.os == 'Linux'
+        run: |
+          if ! curl -fsSLo latest.json "$DOWNLOAD/latest.json"; then
+            echo "::warning::The latest release has no latest.json, so installed copies can't update to it"
+            exit 0
+          fi
+          sudo apt-get install -yq minisign
+          jq -r '.plugins.updater.pubkey' app/src-tauri/tauri.conf.json | base64 -d > updater.pub
+          jq -r '.platforms | to_entries[] | "\(.key) \(.value.url) \(.value.signature)"' latest.json |
+            while read -r platform url signature; do
+              file="pkg-$(basename "$url")"
+              [ -f "$file" ] || curl -fsSLo "$file" "$url"
+              echo "$signature" | base64 -d > "$file.minisig"
+              minisign -Vm "$file" -p updater.pub -x "$file.minisig" -q || { echo "::error::$platform: $url is not signed by the updater key"; exit 1; }
+              echo "$platform: $url verified"
+            done
