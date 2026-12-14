@@ -1,0 +1,64 @@
+name: Model files
+
+# The AI model files the app downloads on first start come from their publishers, with a
+# mirror in this repo's models-v1 release for when a publisher moves or removes them. Every
+# file is pinned by its BLAKE3 hash in the source's crates/models/src/lib.rs, so a mirror is
+# as good as the original.
+#
+# Weekly, this checks that every source, mirror included, still serves exactly that file.
+# Run by hand with "publish", it first downloads the files from their publishers (checking
+# their hashes, as the app does) and uploads them to models-v1. A new set of models goes to
+# a new models-vN release, named in lib.rs, so apps already installed keep finding theirs.
+#
+# Needs the secret SOURCE_DEPLOY_KEY (see e2e.yml).
+on:
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Upload the files to the models-v1 release first
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  MIRROR: models-v1
+
+jobs:
+  models:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: protocodus/samplibro
+          ref: main
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # The CLI's own download, into a library of its own, so the files are the ones the app
+      # would accept.
+      - name: Publish the mirror
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf 'index_path = "%s"\n' "$RUNNER_TEMP/library/index.sqlite" > "$RUNNER_TEMP/config.toml"
+          cargo run --release --locked -p samplibro-cli -- --config "$RUNNER_TEMP/config.toml" models
+          # The graph the app writes beside the weights is built into the app, not downloaded.
+          files=$(find "$RUNNER_TEMP/library/models" -type f ! -name '*.part' ! -name mn40_as_ext.onnx | sort)
+          ls -l $files
+          if ! gh release view "$MIRROR" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$MIRROR" --repo "$GITHUB_REPOSITORY" --latest=false \
+              --title "AI models (mirror, ${MIRROR#models-})" \
+              --notes "The AI model files samplibro downloads on first start, mirrored for when their publishers' copies are unreachable. The app checks each file's BLAKE3 hash, so these are byte for byte the originals: EfficientAT mn40_as_ext (MIT, https://github.com/fschmid56/EfficientAT) and CLAP larger_clap_general in Xenova's int8 ONNX (Apache-2.0, https://huggingface.co/Xenova/larger_clap_general)."
+          fi
+          gh release upload "$MIRROR" --repo "$GITHUB_REPOSITORY" --clobber $files
+      - name: Every source serves its file
+        run: cargo test --release --locked -p samplibro-models -- --ignored every_source
