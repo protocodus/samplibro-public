@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 (2026-12-14)
+
+- Space only picks listed sounds; restored tabs check their reference
+- Rework the sound detail panel, remove Kit, keyboard picking, basket and duplicates in Collections
+- Smoother scrolling and resizing in the grid and list
+- Search: "choeur" finds "Chœur", and a leading minus excludes
+- E2E: every audio format, drag out, search as people type; installed app opens its window
+- One Premium license: drop editions' tiers and prices from the source
+
 ## 0.2.0 (2026-12-14)
 
 - Free-tier Gumroad keys no longer unlock Premium
