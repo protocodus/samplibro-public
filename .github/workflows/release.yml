@@ -337,7 +337,7 @@ jobs:
       - name: Write the release text
         run: |
           {
-            echo "One download for every edition: Basic is free, and a license key from Gumroad unlocks Premium in Settings → Edition. Installed copies update themselves."
+            echo "One download for every edition: the Free edition needs no key, and a Premium key from Gumroad removes the sample limit in Settings → Edition. Installed copies update themselves."
             echo
             echo "- macOS 13.4 or newer, Apple Silicon: samplibro-macos.dmg"
             echo "- Windows 10 or 11: samplibro-windows-setup.exe (or the .msi), or samplibro-windows-portable.zip to run without installing (it doesn't update itself)"
