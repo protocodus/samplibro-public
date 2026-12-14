@@ -1,0 +1,358 @@
+name: Release
+
+# Builds samplibro from the private protocodus/samplibro on macOS, Windows and Linux and
+# publishes it here: the installers, the updater's packages and latest.json, which installed
+# apps poll to update themselves, and the release notes, in the release and in CHANGELOG.md.
+# It runs here because Actions minutes are free in a public repository.
+#
+# To release: Actions → Release → Run workflow, with the new version, such as 0.2.0. The
+# version is set in the build only; the private repo is read, never written.
+#
+# Logs here are public: the build prints crate names and warnings, not source. The notes are
+# the titles of the pull requests merged since the last release, which are published anyway.
+#
+# Secrets:
+# - SOURCE_DEPLOY_KEY: read-only deploy key of protocodus/samplibro (shared with e2e.yml).
+# - TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: the updater's signing key,
+#   whose public half is plugins.updater.pubkey in tauri.conf.json. Installed apps refuse an
+#   update not signed with it.
+# - Optional code signing, see "Code signing" in the source's docs/DESIGN.md: the APPLE_*
+#   secrets for macOS, and the AZURE_* secrets and variables for Windows.
+#
+# Only people with write access can start it, and forks never get the secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 0.2.0
+        required: true
+      ref:
+        description: Branch, tag or commit of protocodus/samplibro to build
+        required: false
+        default: main
+
+# One release at a time, so two can't take the same version.
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Settles the commit and version, and writes the notes, before anything slow runs.
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.ref.outputs.sha }}
+      version: ${{ steps.ref.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: protocodus/samplibro
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          # The whole history, for the notes since the last release.
+          fetch-depth: 0
+      - id: ref
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=${VERSION#v}
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 0.2.0, not $VERSION"
+            exit 1
+          fi
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::v$VERSION is already released"
+            exit 1
+          fi
+          # Without the real public key, installed apps would reject every update signed here.
+          jq -r '.plugins.updater.pubkey' app/src-tauri/tauri.conf.json | base64 -d | grep -q '^untrusted comment: minisign public key' \
+            || { echo "::error::Put the updater's public key in tauri.conf.json (plugins.updater.pubkey)"; exit 1; }
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      # What changed since the last release: the titles of the pull requests merged into the
+      # source after it was published (the private repo has no release tags to compare with).
+      # Their numbers are left out, since they point into the private repo.
+      - name: Write the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(gh release view --repo "$GITHUB_REPOSITORY" --json publishedAt -q .publishedAt 2>/dev/null || true)
+          {
+            if [ -z "$since" ]; then echo "- The first public release."; fi
+            for c in $(if [ -n "$since" ]; then git rev-list --first-parent --since="$since" HEAD; fi); do
+              line=$(git log -1 --format=%s "$c")
+              case "$line" in
+                "Merge pull request"*) line=$(git log -1 --format=%b "$c" | head -n 1) ;;
+                "Release "*|"Merge branch"*) continue ;;
+              esac
+              [ -n "$line" ] && echo "- ${line% (#*)}"
+            done
+          } > notes.md
+          [ -s notes.md ] || echo "- Fixes and improvements." > notes.md
+          cat notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+
+  test:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: protocodus/samplibro
+          ref: ${{ needs.prepare.outputs.sha }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  bundle:
+    needs: [prepare, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: protocodus/samplibro
+          ref: ${{ needs.prepare.outputs.sha }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      # The workspace version, and the workspace crates' entries in Cargo.lock, so the app,
+      # its installers' names and the updater all carry the released version.
+      - name: Set the version
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          python3 - "$VERSION" <<'PY'
+          import re, sys
+          v = sys.argv[1]
+          toml = open("Cargo.toml").read()
+          toml = re.sub(r'(\[workspace\.package\][^\[]*?\nversion = )"[^"]*"', rf'\1"{v}"', toml, count=1)
+          open("Cargo.toml", "w").write(toml)
+          lock = open("Cargo.lock").read()
+          lock = re.sub(r'(name = "samplibro[^"]*"\nversion = )"[^"]*"', rf'\1"{v}"', lock)
+          open("Cargo.lock", "w").write(lock)
+          PY
+          git diff --stat
+      - uses: ./.github/actions/setup
+      # Code signing, once its secrets are set. The variables go to the build only when set:
+      # the bundler takes an empty APPLE_CERTIFICATE for a certificate. Unsigned installers
+      # still build, and macOS and Windows warn on first open.
+      - name: Code signing
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          case "$RUNNER_OS" in
+            macOS)
+              if [ -z "$APPLE_CERTIFICATE" ]; then
+                echo "::warning::Not signed: set the APPLE_* secrets to sign and notarize for macOS"
+                exit 0
+              fi
+              # A Developer ID certificate, and an App Store Connect API key to notarize with.
+              key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+              printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
+              {
+                for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY; do
+                  echo "$name=${!name}"
+                done
+                echo "APPLE_API_KEY_PATH=$key"
+                echo "SIGNED=1"
+              } >> "$GITHUB_ENV"
+              ;;
+            Windows)
+              if [ -z "$AZURE_CLIENT_ID" ]; then
+                echo "::warning::Not signed: set the AZURE_* secrets and variables to sign for Windows"
+                exit 0
+              fi
+              # Azure Artifact Signing: the bundler runs the command on every binary and installer.
+              cargo install artifact-signing-cli --locked
+              config="$RUNNER_TEMP/sign.json"
+              jq -n --arg cmd "artifact-signing-cli -e $AZURE_SIGNING_ENDPOINT -a $AZURE_SIGNING_ACCOUNT -c $AZURE_SIGNING_PROFILE -d samplibro %1" \
+                '{bundle: {windows: {signCommand: $cmd}}}' > "$config"
+              {
+                for name in AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_TENANT_ID; do
+                  echo "$name=${!name}"
+                done
+                echo "SIGN_CONFIG=$config"
+                echo "SIGNED=1"
+              } >> "$GITHUB_ENV"
+              ;;
+          esac
+      # The release config adds the updater's packages, signed with the key whose public
+      # half is in tauri.conf.json. Without the key, the bundler fails rather than ship
+      # packages no installed app would take.
+      - name: Build the app
+        working-directory: app
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build -- --config src-tauri/tauri.release.conf.json ${SIGN_CONFIG:+--config "$SIGN_CONFIG"}
+      # A signature that macOS or Windows would turn down fails the release here, not on a
+      # buyer's computer.
+      - name: Check the signatures
+        if: env.SIGNED == '1'
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS)
+              app=$(find target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)
+              codesign --verify --deep --strict --verbose=2 "$app"
+              spctl --assess --type execute --verbose=2 "$app"
+              xcrun stapler validate "$app"
+              ;;
+            Windows)
+              for f in target/release/bundle/msi/*.msi target/release/bundle/nsis/*.exe; do
+                powershell -NoProfile -Command "\$s = Get-AuthenticodeSignature '$f'; Write-Output \"$f: \$(\$s.Status)\"; if (\$s.Status -ne 'Valid') { exit 1 }"
+              done
+              ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samplibro-${{ runner.os }}
+          path: |
+            target/release/bundle/deb/*.deb*
+            target/release/bundle/appimage/*.AppImage*
+            target/release/bundle/rpm/*.rpm*
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/macos/*.app.tar.gz*
+            target/release/bundle/msi/*.msi*
+            target/release/bundle/nsis/*.exe*
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, bundle]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: v${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      # Every release carries the same file names, so
+      # https://github.com/<repo>/releases/latest/download/samplibro-macos.dmg (and so on) always
+      # gets the newest one, for the website and Gumroad to link to.
+      - name: Give the files stable names
+        run: |
+          mkdir out
+          take() {
+            file=$(find dist -type f -name "$1" | head -n 1)
+            if [ -z "$file" ]; then
+              echo "::error::No $1 was built"
+              exit 1
+            fi
+            cp "$file" "out/$2"
+            if [ -f "$file.sig" ]; then cp "$file.sig" "out/$2.sig"; fi
+          }
+          take '*.dmg' samplibro-macos.dmg
+          take '*.app.tar.gz' samplibro-macos.app.tar.gz
+          take '*-setup.exe' samplibro-windows-setup.exe
+          take '*.msi' samplibro-windows.msi
+          take '*.AppImage' samplibro-linux.AppImage
+          take '*.deb' samplibro-linux.deb
+          take '*.rpm' samplibro-linux.rpm
+          ls -l out
+      # The manifest the installed apps poll. The updater looks for "<os>-<arch>-<installer>",
+      # so each install updates with the same kind of package it was installed from. The
+      # notes are what the app's update dialog lists.
+      - name: Write latest.json
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          platforms='{}'
+          add() {
+            if [ ! -f "out/$2.sig" ]; then
+              echo "::error::$2 is not signed"
+              exit 1
+            fi
+            platforms=$(jq --arg key "$1" --arg url "$base/$2" --rawfile sig "out/$2.sig" \
+              '. + {($key): {url: $url, signature: $sig}}' <<<"$platforms")
+          }
+          add darwin-aarch64 samplibro-macos.app.tar.gz
+          add darwin-aarch64-app samplibro-macos.app.tar.gz
+          add windows-x86_64 samplibro-windows-setup.exe
+          add windows-x86_64-nsis samplibro-windows-setup.exe
+          add windows-x86_64-msi samplibro-windows.msi
+          add linux-x86_64 samplibro-linux.AppImage
+          add linux-x86_64-appimage samplibro-linux.AppImage
+          add linux-x86_64-deb samplibro-linux.deb
+          add linux-x86_64-rpm samplibro-linux.rpm
+          jq -n --arg version "${TAG#v}" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --rawfile notes dist/notes.md --argjson platforms "$platforms" \
+            '{version: $version, pub_date: $date, notes: $notes, platforms: $platforms}' > out/latest.json
+          cat out/latest.json
+      - name: Write the release text
+        run: |
+          {
+            echo "One download for every edition: Basic is free, and a license key from Gumroad unlocks Premium in Settings → Edition. Installed copies update themselves."
+            echo
+            echo "- macOS 13.4 or newer, Apple Silicon: samplibro-macos.dmg"
+            echo "- Windows 10 or 11: samplibro-windows-setup.exe (or the .msi)"
+            echo "- Linux: samplibro-linux.AppImage, .deb or .rpm"
+            echo
+            echo "## What's new"
+            echo
+            cat dist/notes.md
+          } > body.md
+      # Every release's notes in one file, newest first, beside the downloads.
+      - name: Add the notes to CHANGELOG.md
+        run: |
+          {
+            echo "# Changelog"
+            echo
+            echo "## ${TAG#v} ($(date -u +%Y-%m-%d))"
+            echo
+            cat dist/notes.md
+            echo
+            if [ -f CHANGELOG.md ]; then tail -n +3 CHANGELOG.md; fi
+          } > changelog.new
+          mv changelog.new CHANGELOG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "Changelog for ${TAG#v}"
+          git push origin HEAD:main
+      # The signatures are already in latest.json. The tag goes on the changelog commit.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find out -type f ! -name "*.sig" -print0 | xargs -0 gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$(git rev-parse HEAD)" \
+            --title "samplibro ${TAG#v}" \
+            --notes-file body.md \
+            --latest

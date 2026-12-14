@@ -14,7 +14,8 @@ The latest version, for every edition:
 | Windows 10 or 11 | [samplibro-windows-setup.exe](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-windows-setup.exe) |
 | Linux | [AppImage](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-linux.AppImage), [.deb](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-linux.deb) or [.rpm](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-linux.rpm) |
 
-Every release is listed under [Releases](https://github.com/protocodus/samplibro-public/releases).
+Every release is listed under [Releases](https://github.com/protocodus/samplibro-public/releases),
+and what changed in each is in [CHANGELOG.md](CHANGELOG.md).
 Installed copies update themselves.
 
 ## Editions
