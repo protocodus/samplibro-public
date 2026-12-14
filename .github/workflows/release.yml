@@ -118,7 +118,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Tests
-        run: cargo test --workspace --locked
+        # Every failing crate at once, not just the first: a release run is long to repeat.
+        run: cargo test --workspace --locked --no-fail-fast
 
   bundle:
     needs: [prepare, test]
