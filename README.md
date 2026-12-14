@@ -11,7 +11,7 @@ The latest version, for every edition:
 | System | Download |
 | --- | --- |
 | macOS 13.4 or newer, Apple Silicon | [samplibro-macos.dmg](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-macos.dmg) |
-| Windows 10 or 11 | [samplibro-windows-setup.exe](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-windows-setup.exe) (or the [.msi](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-windows.msi)) |
+| Windows 10 or 11 | [samplibro-windows-setup.exe](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-windows-setup.exe) |
 | Linux | [AppImage](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-linux.AppImage), [.deb](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-linux.deb) or [.rpm](https://github.com/protocodus/samplibro-public/releases/latest/download/samplibro-linux.rpm) |
 
 Every release is listed under [Releases](https://github.com/protocodus/samplibro-public/releases).
@@ -19,8 +19,8 @@ Installed copies update themselves.
 
 ## Editions
 
-The download is the same for every edition. Basic is free. A license key from
-[Gumroad](https://protocodus.gumroad.com/l/samplibro) unlocks Plus, Premium or Founder in
+The download is the same for every edition and works for free without a key. A Premium key from
+[Gumroad](https://protocodus.gumroad.com/l/samplibro) removes the sample limit: paste it into
 **Settings → Edition**.
 
 ## First launch
