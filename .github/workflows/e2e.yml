@@ -1,0 +1,53 @@
+name: End to end
+
+# Every night, the app's end-to-end tests on macOS, Windows and Linux, on the newest source
+# from the private protocodus/samplibro: the CLI scanning and searching a library, and the
+# app's UI scanning a sample pack, searching it and playing every sound. They run here
+# because Actions minutes are free in a public repository, and macOS's cost 10x in a
+# private one.
+#
+# Logs here are public: the tests print test names and failures, not source. Nothing is
+# uploaded as an artifact, since screenshots of a failure would be public too.
+#
+# Needs the secret SOURCE_DEPLOY_KEY: the private half of an SSH key whose public half is a
+# read-only deploy key of protocodus/samplibro. Forks and pull requests never get it, and
+# only the schedule and people with write access start this workflow.
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit of protocodus/samplibro to test
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # The source in place of this repository, so its own setup action and paths work.
+      - uses: actions/checkout@v4
+        with:
+          repository: protocodus/samplibro
+          ref: ${{ inputs.ref || 'main' }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Command line scans and searches a library
+        run: cargo test --locked -p samplibro-cli
+      - name: App scans, searches and plays a sample pack
+        working-directory: app
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:e2e -- --trace off
