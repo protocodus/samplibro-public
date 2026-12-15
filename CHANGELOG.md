@@ -2,8 +2,8 @@
 
 ## 0.5.0 (2026-12-15)
 
-- Quieter volume slider and a small keyboard button next to Play
-- Preview draws a rough waveform and spectrogram at once while the file decodes
+- The preview draws a rough waveform and spectrogram the moment you select a sound, then sharpens them once the file has loaded
+- A quieter volume slider, and Play on a keyboard is now a small keys button next to Play
 
 ## 0.4.0 (2026-12-15)
 
