@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (2026-12-15)
+
+- Quieter volume slider and a small keyboard button next to Play
+- Preview draws a rough waveform and spectrogram at once while the file decodes
+
 ## 0.4.0 (2026-12-15)
 
 - Cleaner sound details: the values sit in four groups (Sound, Tone, Level, File), and volume is at the end of the play row
