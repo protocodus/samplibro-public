@@ -2,8 +2,12 @@
 
 ## 0.4.0 (2026-12-15)
 
-- Add tag opens a small tag dialog
-- Polish the detail panel, table, cards and dialogs; resizable, hideable side panels
+- Cleaner sound details: the values sit in four groups (Sound, Tone, Level, File), and volume is at the end of the play row
+- Resizable, hideable side panels: drag an edge to resize, past its minimum to hide, double-click to reset; ⌘/Ctrl \ and ⌘/Ctrl Shift \ toggle them, and the layout is kept between runs
+- Buttons have icons and look like desktop buttons, with actions in blue
+- Add tag opens a small dialog (or press T): search your tags, most used first, or create a new one
+- Medium cards show the category, or Loop / One-shot, under the name
+- The table's columns and the toolbar no longer run together or wrap at narrow widths
 
 ## 0.3.0 (2026-12-14)
 
