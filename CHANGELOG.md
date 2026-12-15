@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 (2026-12-15)
+
+- Add tag opens a small tag dialog
+- Polish the detail panel, table, cards and dialogs; resizable, hideable side panels
+
 ## 0.3.0 (2026-12-14)
 
 - Reworked sound details: name, waveform and playback at the top, then the actions, then one card per value
