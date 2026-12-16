@@ -34,7 +34,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        # Each in the engine of the app's window there: WebKit on macOS and Linux, WebView2
+        # (Chromium) on Windows. Linux, the cheapest, runs Chromium too.
+        include:
+          - os: ubuntu-24.04
+            browsers: chromium webkit
+          - os: macos-latest
+            browsers: webkit
+          - os: windows-latest
+            browsers: chromium
     runs-on: ${{ matrix.os }}
     steps:
       # The source in place of this repository, so its own setup action and paths work.
@@ -51,9 +59,20 @@ jobs:
         run: cargo test --locked -p samplibro-app -- "watch::"
       - name: App on a real library
         working-directory: app
+        shell: bash
         run: |
-          npx playwright install --with-deps --only-shell chromium
-          npm run test:e2e -- --trace off
+          npx playwright install --with-deps --only-shell ${{ matrix.browsers }}
+          npm run test:e2e -- --trace off $(printf -- '--project %s ' ${{ matrix.browsers }})
+      # The app itself, built from the same source with its UI inside as a release has it,
+      # before any release: it starts, scans, searches and analyzes, and opens its window.
+      - name: Build the app
+        run: cargo build --locked -p samplibro-app --features tauri/custom-protocol
+      - name: The built app scans, searches and analyzes
+        shell: bash
+        run: python3 tools/installed_smoke.py target/debug/samplibro-app app/tests/samples/sonic-pi
+      - name: The built app opens its window and keeps running
+        shell: bash
+        run: tools/window_smoke.sh target/debug/samplibro-app
 
   # The latest release as a buyer installs it, driven through its MCP server: the shipped
   # binary starts, scans real samples, searches and analyzes them.
@@ -81,6 +100,9 @@ jobs:
           case "$RUNNER_OS" in
             Linux)
               curl -fsSLo "$RUNNER_TEMP/samplibro.deb" "$DOWNLOAD/samplibro-linux.deb"
+              # The runner image's Microsoft source sometimes fails to update, which fails
+              # every apt-get update after it. Nothing here comes from it.
+              grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
               sudo apt-get update -q
               sudo apt-get install -yq "$RUNNER_TEMP/samplibro.deb"
               exe=$(dpkg -L samplibro | grep '^/usr/bin/' | head -n 1)
@@ -106,34 +128,9 @@ jobs:
       - name: The installed app scans, searches and analyzes
         shell: bash
         run: python3 tools/installed_smoke.py "${{ steps.install.outputs.binary }}" app/tests/samples/sonic-pi
-      # A customer double-clicks it: the window opens and stays open. Linux runners have no
-      # display, so it gets a virtual one; macOS can't list another app's windows without
-      # an accessibility grant, so there the app staying up is the check.
       - name: The installed app opens its window and keeps running
         shell: bash
-        run: |
-          exe="${{ steps.install.outputs.binary }}"
-          log="$RUNNER_TEMP/app.log"
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get install -yq xvfb x11-utils
-            Xvfb :99 -screen 0 1600x1000x24 &
-            export DISPLAY=:99
-            sleep 2
-          fi
-          "$exe" > "$log" 2>&1 &
-          pid=$!
-          sleep 30
-          fail() { cat "$log"; echo "::error::$1"; exit 1; }
-          kill -0 "$pid" 2>/dev/null || fail "The app quit on its own"
-          case "$RUNNER_OS" in
-            Linux) xwininfo -root -tree | grep -q '"samplibro"' || fail "No samplibro window" ;;
-            Windows)
-              powershell -NoProfile -Command 'if (-not (Get-Process | Where-Object MainWindowTitle -eq "samplibro")) { exit 1 }' ||
-                fail "No samplibro window" ;;
-          esac
-          grep -qi 'panicked' "$log" && fail "The app panicked"
-          kill "$pid"
-          cat "$log"
+        run: tools/window_smoke.sh "${{ steps.install.outputs.binary }}"
       # What installed copies poll for updates: every package it names is there, and signed
       # with the key the app trusts. Releases published by hand have no manifest.
       - name: The update manifest is complete and signed
