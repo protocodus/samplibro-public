@@ -2,16 +2,20 @@
 
 ## 0.6.0 (2026-12-23)
 
-- Keep files that match by name, map descriptions, say what drags out
-- Show how a search was understood
-- Fix the algorithm review: tempo, search, Fits, categories, stretch
-- Pack covers behind waveforms, blurred and faded to fit the theme
-- Sharper layout icons: drawn on whole pixels
-- Compact grid: tiny waveform-only cards, click to play; Add to collection in the sound menu
-- Fix WebKit and flaky e2e failures, two license/download bugs; test every platform's engine
-- Fixes from the end-to-end review: offline licence, seats, similar map
-- Themes: four palettes, light/dark/system, accent, gradients and shadows
-- E2E: give scans 15 s so a busy CPU doesn't fail the rescan test
+- Searching for a file by its name finds it, even when it sounds nothing like the words
+- A line under the search box shows how your search was read
+- Only capital AND, OR and NOT are operators now, so you can type "something dark and scary". Saved searches with small letters are read as descriptions; type the operators in capitals to keep them exact
+- The sound map shows the sounds your search finds, also for descriptions and Find similar
+- Previews that play at your project's tempo and key now say whether you drag out the original or the fitted sound, with a switch between the two
+- Themes in Settings: four looks, light, dark or as your system, and your choice of accent colour
+- Compact grid: small cards with only the waveform, click one to hear it
+- Add to collection in the right-click menu
+- Pack covers show faintly behind the waveforms
+- With keys that mix: the key filter can also find sounds in keys that go well together
+- Better tempo for loops, better categories for sounds whose names don't say what they are, and cleaner stretching of drums
+- Premium stays on while you are offline, however long, and entering your key again on the same computer doesn't use up another one
+- Fixes: a stalled download of the AI models no longer hangs and can be tried again, and some old drum hits no longer show as loops at 600 BPM
+- After the update, samplibro goes through your library once more in the background to work out the tempos again
 
 ## 0.5.0 (2026-12-15)
 
