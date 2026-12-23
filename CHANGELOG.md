@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0 (2026-12-23)
+
+- Keep files that match by name, map descriptions, say what drags out
+- Show how a search was understood
+- Fix the algorithm review: tempo, search, Fits, categories, stretch
+- Pack covers behind waveforms, blurred and faded to fit the theme
+- Sharper layout icons: drawn on whole pixels
+- Compact grid: tiny waveform-only cards, click to play; Add to collection in the sound menu
+- Fix WebKit and flaky e2e failures, two license/download bugs; test every platform's engine
+- Fixes from the end-to-end review: offline licence, seats, similar map
+- Themes: four palettes, light/dark/system, accent, gradients and shadows
+- E2E: give scans 15 s so a busy CPU doesn't fail the rescan test
+
 ## 0.5.0 (2026-12-15)
 
 - The preview draws a rough waveform and spectrogram the moment you select a sound, then sharpens them once the file has loaded
